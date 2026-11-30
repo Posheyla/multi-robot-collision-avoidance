@@ -27,6 +27,9 @@ Comparative evaluation of ORCA and CBF-QP for decentralized multi-robot collisio
 
 - `main.m`: Main simulation and integration script.
 - `config.m`: Shared robot, simulation, and safety parameters.
+- `setup_paths.m`: Adds the module folders to the MATLAB path.
+
+In `main.m`, set `method`, `scenario`, `N`, and `viz` (`"none"`, `"matlab"`, or `"coppelia"`). For `"coppelia"`, start CoppeliaSim first.
 
 ### Shared Data Format
 
@@ -36,6 +39,7 @@ Comparative evaluation of ORCA and CBF-QP for decentralized multi-robot collisio
 - `U`: N x 2 matrix containing final control commands.
 - `U_prev`: Previous control commands.
 - `params`: Shared configuration structure.
+- `params.obstacles`: M x 3 matrix of static obstacles [x, y, r].
 
 All implementations should use meters, seconds, and radians.
 
