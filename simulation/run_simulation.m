@@ -1,7 +1,13 @@
-function history = run_simulation(scn, method, params, viewer)
-% Closed loop: nominal_controller -> avoidance controller -> saturate -> robot_model.
-% Obstacles reach controllers as params.obstacles.
+function history = run_simulation(scn, method, params, viewer, plant)
+% Closed loop: nominal_controller -> avoidance controller -> saturate -> plant.
+% The plant is KinematicPlant (robot_model in MATLAB) by default, or
+% CoppeliaPlant for physics-in-the-loop. Obstacles reach controllers as
+% params.obstacles.
     if nargin < 4, viewer = []; end
+    if nargin < 5 || isempty(plant), plant = KinematicPlant(params); end
+    if isa(plant, 'CoppeliaPlant') && isa(viewer, 'CoppeliaViewer')
+        viewer = [];   % the physics plant already renders in CoppeliaSim
+    end
 
     switch lower(string(method))
         case "nominal", controller = @(X, U_nom, U_prev, p) U_nom;
@@ -11,7 +17,8 @@ function history = run_simulation(scn, method, params, viewer)
     end
     params.obstacles = scn.obstacles;
 
-    X  = scn.X0;
+    plant_cleaner = onCleanup(@() plant.close()); %#ok<NASGU>
+    X  = plant.reset(scn);   % measured initial poses
     N  = size(X, 1);
     K  = params.max_steps;
 
@@ -36,7 +43,7 @@ function history = run_simulation(scn, method, params, viewer)
         history.compute_time(k) = toc(t0);
 
         U = saturate_controls(U, params);
-        X = robot_model(X, U, params);
+        X = plant.step(U);
 
         history.X(:, :, k + 1) = X;
         history.U(:, :, k)     = U;
@@ -53,4 +60,6 @@ function history = run_simulation(scn, method, params, viewer)
     history.scenario     = scn;
     history.method       = string(method);
     history.params       = params;
+    history.plant        = string(class(plant));
+    if isprop(plant, 'overruns'), history.overruns = plant.overruns; end
 end

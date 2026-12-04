@@ -21,6 +21,14 @@ function params = config()
     params.orca.time_horizon = 3.0;
 
     params.coppelia.client_path = "";  % optional, auto-detected if empty
+
+    % Physics plant (plant = "coppelia" in main.m)
+    params.coppelia.realtime       = true;  % pace each step to dt of wall-clock time
+    params.coppelia.robot_mass     = 2.0;   % [kg] chassis + casters
+    params.coppelia.wheel_mass     = 0.1;   % [kg] per wheel
+    params.coppelia.wheel_torque   = 0.5;   % [N m] motor torque limit per wheel
+    params.coppelia.wheel_friction = 1.0;   % wheel-floor friction coefficient
+
     params.seed = 42;
 
     params.max_steps = ceil(params.T_max / params.dt);
