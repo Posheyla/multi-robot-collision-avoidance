@@ -13,14 +13,29 @@ function params = config()
     params.safety_margin = 0.10; % [m]
     params.neighbor_range = 3.0; % [m]
     params.goal_tolerance = 0.10; % [m]
+    params.waypoint_tolerance = 0.25; % [m] distance at which a waypoint counts as reached
 
     params.k_v = 0.8;
     params.k_omega = 2.0;
 
     params.cbf.gamma = 2.0;
+    params.cbf.lookahead = 0.05;
+    params.cbf.weight_v = 1.0;
+    params.cbf.weight_omega = 0.05;
+    params.cbf.feas_tol = 1e-7;
+    params.cbf.bias_omega = 2.0;   % [rad/s] right-hand-rule turn bias (0 = off)
+    params.cbf.bias_range = 2.5;   % [m] neighbours closer than this bias the turn
     params.orca.time_horizon = 3.0;
 
     params.coppelia.client_path = "";  % optional, auto-detected if empty
+
+    % Physics plant (plant = "coppelia" in main.m)
+    params.coppelia.realtime       = true;  % pace each step to dt of wall-clock time
+    params.coppelia.robot_mass     = 2.0;   % [kg] chassis + casters
+    params.coppelia.wheel_mass     = 0.1;   % [kg] per wheel
+    params.coppelia.wheel_torque   = 0.5;   % [N m] motor torque limit per wheel
+    params.coppelia.wheel_friction = 1.0;   % wheel-floor friction coefficient
+
     params.seed = 42;
 
     params.max_steps = ceil(params.T_max / params.dt);
