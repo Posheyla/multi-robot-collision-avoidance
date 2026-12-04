@@ -2,7 +2,8 @@ function history = run_simulation(scn, method, params, viewer, plant)
 % Closed loop: nominal_controller -> avoidance controller -> saturate -> plant.
 % The plant is KinematicPlant (robot_model in MATLAB) by default, or
 % CoppeliaPlant for physics-in-the-loop. Obstacles reach controllers as
-% params.obstacles.
+% params.obstacles. The nominal controller steers each robot to its next
+% waypoint (scn.waypoints, if any), then to its goal.
     if nargin < 4, viewer = []; end
     if nargin < 5 || isempty(plant), plant = KinematicPlant(params); end
     if isa(plant, 'CoppeliaPlant') && isa(viewer, 'CoppeliaViewer')
@@ -39,9 +40,13 @@ function history = run_simulation(scn, method, params, viewer, plant)
         viewer.update(X, 0);
     end
 
+    if isfield(scn, 'waypoints'), wps = scn.waypoints; else, wps = cell(N, 1); end
+    wp_next = ones(N, 1);
+
     U_prev = zeros(N, 2);
     for k = 1:K
-        U_nom = nominal_controller(X, scn.goals, params);
+        [targets, wp_next] = next_targets(X, scn.goals, wps, wp_next, params);
+        U_nom = nominal_controller(X, targets, params);
 
         t0 = tic;
         U = controller(X, U_nom, U_prev, params);
@@ -67,4 +72,17 @@ function history = run_simulation(scn, method, params, viewer, plant)
     history.params       = params;
     history.plant        = string(class(plant));
     if isprop(plant, 'overruns'), history.overruns = plant.overruns; end
+end
+
+function [targets, wp_next] = next_targets(X, goals, wps, wp_next, params)
+% Current target per robot: its next unreached waypoint, else its goal.
+    targets = goals;
+    for i = 1:size(X, 1)
+        wp = wps{i};
+        while wp_next(i) <= size(wp, 1) && ...
+              norm(X(i, 1:2) - wp(wp_next(i), :)) < params.waypoint_tolerance
+            wp_next(i) = wp_next(i) + 1;
+        end
+        if wp_next(i) <= size(wp, 1), targets(i, :) = wp(wp_next(i), :); end
+    end
 end

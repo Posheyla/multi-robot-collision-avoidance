@@ -13,6 +13,7 @@ function params = config()
     params.safety_margin = 0.10; % [m]
     params.neighbor_range = 3.0; % [m]
     params.goal_tolerance = 0.10; % [m]
+    params.waypoint_tolerance = 0.25; % [m] distance at which a waypoint counts as reached
 
     params.k_v = 0.8;
     params.k_omega = 2.0;
