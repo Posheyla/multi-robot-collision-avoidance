@@ -17,6 +17,11 @@ function history = run_simulation(scn, method, params, viewer, plant)
     end
     params.obstacles = scn.obstacles;
 
+    % Warm up the controller (quadprog's first call takes ~0.6 s) so it does
+    % not stall the first step of a real-time run.
+    controller(scn.X0, nominal_controller(scn.X0, scn.goals, params), ...
+               zeros(size(scn.X0, 1), 2), params);
+
     plant_cleaner = onCleanup(@() plant.close()); %#ok<NASGU>
     X  = plant.reset(scn);   % measured initial poses
     N  = size(X, 1);

@@ -5,9 +5,9 @@ params = config();
 rng(params.seed);
 
 method   = "CBF";         % "CBF", "ORCA", "Nominal"
-scenario = "exchange";  % "crossing", "exchange", "narrow_passage"
+scenario = "narrow_passage";  % "crossing", "exchange", "narrow_passage"
 N        = 4;                 % number of robots (exchange only)
-viz      = "coppelia";        % "none", "matlab", "coppelia"
+viz      = "matlab";        % "none", "matlab", "coppelia"
 plant    = "coppelia";     % "kinematic" (ideal model), "coppelia" (physics in the loop)
 
 scn     = get_scenario(scenario, params, N);

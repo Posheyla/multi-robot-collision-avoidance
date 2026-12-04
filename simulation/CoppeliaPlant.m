@@ -20,8 +20,10 @@ classdef CoppeliaPlant < handle
         motors   = []     % N x 2 [right, left] wheel joints
         trails   = []
         created  = []
-        t_wall            % tic of the previous step, for real-time pacing
-        overruns = 0      % steps where the loop took longer than dt
+        helper   = -1     % Lua script that batches per-step I/O (-1: one call per object)
+        t_wall            % tic at the start of the real-time schedule
+        k_wall   = 0      % steps taken since t_wall
+        overruns = 0      % steps that finished after their real-time deadline
     end
 
     methods
@@ -40,15 +42,7 @@ classdef CoppeliaPlant < handle
             cols = lines(N);
             z0   = obj.floor_z;
 
-            % The default scene floor is only 5 x 5 m, so robots starting near its
-            % edge fall off. Replace it for the run with one sized to the scenario
-            % (two stacked floors would give the wheels two contact surfaces).
-            obj.suspendSceneFloor();
-            b = scn.bounds + [-1 1 -1 1];
-            % Same thickness and friction as the default floor.
-            fl = obj.makeShape(sim.primitiveshape_cuboid, [b(2)-b(1) b(4)-b(3) 0.2], ...
-                               [mean(b(1:2)) mean(b(3:4)) z0-0.1], [0.85 0.85 0.85], 24);
-            obj.setFriction(fl, 1.0);
+            obj.makeFloor(scn.bounds + [-1 1 -1 1]);
 
             obj.base   = zeros(N, 1);
             obj.ref    = zeros(N, 1);
@@ -67,31 +61,51 @@ classdef CoppeliaPlant < handle
                               [o(1) o(2) z0+0.15], [0.5 0.5 0.5], 24);
             end
 
+            obj.installHelper();
             obj.client.setStepping(true);
             sim.startSimulation();
             X = obj.readPoses();
             obj.overruns = 0;
             obj.t_wall   = tic;
+            obj.k_wall   = 0;
         end
 
         function X = step(obj, U)
             sim = obj.sim;
             W = body_to_wheel(U, obj.params);   % [omega_R, omega_L]
-            for i = 1:numel(obj.base)
-                sim.setJointTargetVelocity(obj.motors(i, 1), W(i, 1));
-                sim.setJointTargetVelocity(obj.motors(i, 2), W(i, 2));
-            end
-            obj.client.step();
-
-            X = obj.readPoses();
-            for i = 1:numel(obj.base)
-                sim.addDrawingObjectItem(obj.trails(i), [X(i, 1:2) obj.floor_z + 0.005]);
+            if obj.helper >= 0
+                % 3 round trips per step regardless of N (the helper also
+                % appends the trail points)
+                sim.callScriptFunction('mrcaSetWheels', obj.helper, num2cell(reshape(W', 1, [])));
+                obj.client.step();
+                X = obj.readPoses();
+            else
+                for i = 1:numel(obj.base)
+                    sim.setJointTargetVelocity(obj.motors(i, 1), W(i, 1));
+                    sim.setJointTargetVelocity(obj.motors(i, 2), W(i, 2));
+                end
+                obj.client.step();
+                X = obj.readPoses();
+                for i = 1:numel(obj.base)
+                    sim.addDrawingObjectItem(obj.trails(i), [X(i, 1:2) obj.floor_z + 0.005]);
+                end
             end
 
             if obj.params.coppelia.realtime
-                lag = obj.params.dt - toc(obj.t_wall);
-                if lag > 0, pause(lag); else, obj.overruns = obj.overruns + 1; end
-                obj.t_wall = tic;
+                % Pace against a fixed schedule so a one-off stall is caught up
+                % over the next steps; resync if more than a step behind.
+                dt = obj.params.dt;
+                obj.k_wall = obj.k_wall + 1;
+                lag = obj.k_wall * dt - toc(obj.t_wall);
+                if lag > 0
+                    pause(lag);
+                else
+                    obj.overruns = obj.overruns + 1;
+                    if lag < -dt
+                        obj.t_wall = tic;
+                        obj.k_wall = 0;
+                    end
+                end
             end
         end
 
@@ -112,6 +126,7 @@ classdef CoppeliaPlant < handle
                 end
             end
             obj.restoreSceneFloor();
+            obj.helper  = -1;
             obj.created = [];
             obj.base    = [];
             obj.ref     = [];
@@ -219,13 +234,99 @@ classdef CoppeliaPlant < handle
             obj.ref(i)  = ref;
         end
 
+        function installHelper(obj)
+            % Customization script holding the robot handles, so a whole step's
+            % wheel commands, pose reads and trail points take one call each
+            % instead of one ZMQ round trip (~1-2 ms) per object.
+            sim = obj.sim;
+            obj.helper = -1;
+            code = strjoin({
+                'sim = require(''sim'')'
+                'local motors, refs, trails = {}, {}, {}'
+                'function mrcaInit(m, r, t)'
+                '    motors, refs, trails = m, r, t'
+                'end'
+                'function mrcaSetWheels(w)'
+                '    for i = 1, #motors do'
+                '        sim.setJointTargetVelocity(motors[i], w[i])'
+                '    end'
+                'end'
+                'function mrcaRead(z)'
+                '    local out = {}'
+                '    for i = 1, #refs do'
+                '        local m = sim.getObjectMatrix(refs[i], sim.handle_world)'
+                '        out[#out + 1] = m[4]'
+                '        out[#out + 1] = m[8]'
+                '        out[#out + 1] = math.atan(m[5], m[1])'
+                '        sim.addDrawingObjectItem(trails[i], {m[4], m[8], z})'
+                '    end'
+                '    return out'
+                'end'
+            }, newline);
+            try
+                h = sim.createScript(sim.scripttype_customization, code, 0, 'lua');
+                obj.created(end + 1) = h;
+                try sim.initScript(h); catch, end
+                sim.callScriptFunction('mrcaInit', h, ...
+                    num2cell(int64(reshape(obj.motors', 1, []))), ...   % [R1 L1 R2 L2 ...]
+                    num2cell(int64(obj.ref')), num2cell(int64(obj.trails')));
+                obj.helper = h;
+            catch err
+                warning('CoppeliaPlant:helper', ...
+                        'Batched I/O unavailable (%s); using one call per object.', err.message);
+            end
+        end
+
         function X = readPoses(obj)
+            if obj.helper >= 0
+                v = CoppeliaPlant.toVec(obj.sim.callScriptFunction('mrcaRead', obj.helper, obj.floor_z + 0.005));
+                X = reshape(v, 3, [])';
+                return;
+            end
             N = numel(obj.ref);
             X = zeros(N, 3);
             for i = 1:N
                 m = CoppeliaPlant.toVec(obj.sim.getObjectMatrix(obj.ref(i), obj.world));
                 % m = [Xx Yx Zx px  Xy Yy Zy py  Xz Yz Zz pz]
                 X(i, :) = [m(4), m(8), atan2(m(5), m(1))];
+            end
+        end
+
+        function makeFloor(obj, b)
+            % The default scene floor is only 5 x 5 m, so robots starting near
+            % its edge fall off. Copy it, stretch the copy over the scenario and
+            % suspend the original for the run. A floor made with
+            % createPrimitiveShape instead makes the wheels stall intermittently
+            % (same size, friction and contacts; cause unknown), and two stacked
+            % floors give the wheels two contact surfaces.
+            sim = obj.sim;
+            try
+                src = sim.getObject('/Floor');
+            catch
+                src = -1;
+            end
+            if src >= 0
+                % Suspend first: the copy shares the alias, and the copy keeps
+                % the suspended flags, which are then reset on the copy only.
+                obj.suspendSceneFloor();
+                bb = CoppeliaPlant.toVec(sim.getShapeBB(src));
+                fl = CoppeliaPlant.toVec(sim.copyPasteObjects({int64(src)}, 0));
+                fl = fl(1);
+                obj.created(end + 1) = fl;
+                % /Floor is the hidden collision box (its child /Floor/box is
+                % the visual), so make the copy visible.
+                sim.setObjectInt32Param(fl, sim.objintparam_visibility_layer, 1);
+                sim.setObjectInt32Param(fl, sim.shapeintparam_respondable, 1);
+                sim.setObjectColor(fl, 0, sim.colorcomponent_ambient_diffuse, [0.85 0.85 0.85]);
+                sx = max(1, (b(2) - b(1)) / bb(1));
+                sy = max(1, (b(4) - b(3)) / bb(2));
+                sim.scaleObject(fl, sx, sy, 1, 0);
+                p0 = CoppeliaPlant.toVec(sim.getObjectPosition(fl, obj.world));
+                sim.setObjectPosition(fl, [mean(b(1:2)) mean(b(3:4)) p0(3)], obj.world);
+            else
+                fl = obj.makeShape(sim.primitiveshape_cuboid, [b(2)-b(1) b(4)-b(3) 0.2], ...
+                                   [mean(b(1:2)) mean(b(3:4)) obj.floor_z-0.1], [0.85 0.85 0.85], 24);
+                obj.setFriction(fl, 1.0);
             end
         end
 
