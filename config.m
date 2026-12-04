@@ -19,6 +19,7 @@ function params = config()
 
     params.cbf.gamma = 2.0;
     params.orca.time_horizon = 3.0;
+    params.orca.right_bias = 0.15;   % [m/s] symmetry-breaking preferred-velocity bias
 
     params.coppelia.client_path = "";  % optional, auto-detected if empty
     params.seed = 42;
