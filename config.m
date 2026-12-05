@@ -18,6 +18,10 @@ function params = config()
     params.k_omega = 2.0;
 
     params.cbf.gamma = 2.0;
+    params.cbf.lookahead = 0.05;
+    params.cbf.weight_v = 1.0;
+    params.cbf.weight_omega = 0.05;
+    params.cbf.feas_tol = 1e-7;
     params.orca.time_horizon = 3.0;
 
     params.coppelia.client_path = "";  % optional, auto-detected if empty
