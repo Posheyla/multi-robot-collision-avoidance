@@ -26,6 +26,7 @@ function params = config()
     params.cbf.bias_omega = 2.0;   % [rad/s] right-hand-rule turn bias (0 = off)
     params.cbf.bias_range = 2.5;   % [m] neighbours closer than this bias the turn
     params.orca.time_horizon = 3.0;
+    params.orca.right_bias = 0.15;   % [m/s] symmetry-breaking preferred-velocity bias
 
     params.coppelia.client_path = "";  % optional, auto-detected if empty
 
