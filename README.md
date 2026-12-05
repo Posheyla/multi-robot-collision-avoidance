@@ -29,7 +29,10 @@ Comparative evaluation of ORCA and CBF-QP for decentralized multi-robot collisio
 - `config.m`: Shared robot, simulation, and safety parameters.
 - `setup_paths.m`: Adds the module folders to the MATLAB path.
 
-In `main.m`, set `method`, `scenario`, `N`, and `viz` (`"none"`, `"matlab"`, or `"coppelia"`). For `"coppelia"`, start CoppeliaSim first.
+In `main.m`, set `method`, `scenario`, `N`, `viz` (`"none"`, `"matlab"`, or `"coppelia"`) and `plant`. For anything using CoppeliaSim, start CoppeliaSim first.
+
+- `plant = "kinematic"`: robots follow the ideal unicycle model (`robot_model`) in MATLAB; CoppeliaSim (if used) only displays the result.
+- `plant = "coppelia"`: physics in the loop. Each step, `[v, omega]` is converted to wheel speeds, applied to velocity-controlled wheel motors on dynamic robots in CoppeliaSim, and the poses measured by the physics engine are fed back to the controllers. Robots, obstacles and the floor are respondable, so contacts are real. Physical parameters (mass, motor torque, friction, real-time pacing) are under `params.coppelia` in `config.m`; `history.overruns` counts steps where the loop could not keep up with `dt`.
 
 ### Shared Data Format
 

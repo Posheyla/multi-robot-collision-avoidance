@@ -69,6 +69,41 @@ for i = 1:N
 
     uiNom = U_nom(i, :)';
 
+    %% 6.0 Symmetry breaking (right-hand rule)
+    % In a head-on encounter delta is parallel to the heading, so omega has
+    % no effect on any constraint (delta'*Ji(:,2) = 0) and the QP only
+    % brakes: symmetric scenarios end in deadlock. Bias the nominal turn
+    % rate clockwise when another robot is close ahead, so every robot
+    % turns the same way and they pass each other.
+
+    if params.cbf.bias_omega > 0
+
+        heading = [cos(X(i, 3)); sin(X(i, 3))];
+
+        for j = 1:N
+
+            if i == j
+                continue;
+            end
+
+            rel = X(j, 1:2)' - X(i, 1:2)';
+            dist = norm(rel);
+
+            ahead = heading'*rel/dist;   % cosine of the bearing to j
+
+            closeness = (params.cbf.bias_range - dist) / ...
+                        (params.cbf.bias_range - params.d_safe);
+
+            weight = max(ahead, 0) * min(max(closeness, 0), 1);
+
+            uiNom(2) = uiNom(2) - params.cbf.bias_omega*weight;
+
+        end
+
+        uiNom(2) = min(max(uiNom(2), -params.omega_max), params.omega_max);
+
+    end
+
     A = zeros(0, 2);
     b = zeros(0, 1);
 
