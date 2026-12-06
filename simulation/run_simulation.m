@@ -1,6 +1,6 @@
 function history = run_simulation(scn, method, params, viewer)
 % Closed loop: nominal_controller -> avoidance controller -> saturate -> robot_model.
-% Obstacles and goals reach controllers as params.obstacles / params.goals.
+% Obstacles reach controllers as params.obstacles.
     if nargin < 4, viewer = []; end
 
     switch lower(string(method))
@@ -10,7 +10,6 @@ function history = run_simulation(scn, method, params, viewer)
         otherwise, error('Unknown method "%s".', method);
     end
     params.obstacles = scn.obstacles;
-    params.goals     = scn.goals;
 
     X  = scn.X0;
     N  = size(X, 1);
