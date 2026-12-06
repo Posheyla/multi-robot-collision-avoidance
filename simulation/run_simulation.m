@@ -48,6 +48,10 @@ function history = run_simulation(scn, method, params, viewer, plant)
         [targets, wp_next] = next_targets(X, scn.goals, wps, wp_next, params);
         U_nom = nominal_controller(X, targets, params);
 
+        % Current per-robot targets (waypoint or goal) for controllers that
+        % need the goal direction directly (ORCA preferred velocity).
+        params.goals = targets;
+
         t0 = tic;
         U = controller(X, U_nom, U_prev, params);
         history.compute_time(k) = toc(t0);
