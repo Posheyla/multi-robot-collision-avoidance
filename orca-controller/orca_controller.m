@@ -41,7 +41,16 @@ function U = orca_controller(X, U_nom, U_prev, params)
         neighbors = neighbor_list(i, X, V_cur, params);
         [normals, offsets] = orca_lines(X(i, 1:2), V_cur(i, :), ...
                                         neighbors, obstacles, params);
-        V_new(i, :) = orca_lp_2d(V_pref(i, :), normals, offsets, params.v_max);
+
+        % Symmetry-breaking bias only when the goal-directed velocity
+        % conflicts with a neighbor robot (agent lines come first).
+        v_pref_i = V_pref(i, :);
+        n_agent = numel(neighbors);
+        if n_agent > 0 && any(normals(1:n_agent, :) * v_pref_i.' < offsets(1:n_agent))
+            v_pref_i = add_right_bias(v_pref_i, params);
+        end
+
+        V_new(i, :) = orca_lp_2d(v_pref_i, normals, offsets, params.v_max);
     end
 
     U = velocity_to_unicycle(X, V_new, params);
@@ -59,44 +68,53 @@ function U = orca_controller(X, U_nom, U_prev, params)
 end
 
 function V_pref = preferred_velocity(X, U_nom, params)
-% Goal-directed holonomic preferred velocity recovered from U_nom.
-% Nominal law: omega = k_omega * e_theta, v = k_v * d * max(cos(e_theta), 0).
-% A small right-hand bias breaks symmetric ORCA deadlocks (exchange, etc.).
+% Goal-directed holonomic preferred velocity: speed min(k_v * d, v_max)
+% straight toward the goal.
+%
+% Uses params.goals (set by run_simulation). Recovering the heading error
+% from U_nom is wrong once omega saturates (|e_theta| > omega_max/k_omega),
+% so U_nom is only used as a fallback when goals are not provided.
 
-    e_theta = U_nom(:, 2) / max(params.k_omega, 1e-9);
-    heading_goal = X(:, 3) + e_theta;
-
-    c = cos(e_theta);
-    speed = zeros(size(e_theta));
-    facing = c > 1e-3;
-    speed(facing) = U_nom(facing, 1) ./ c(facing);          % ~ k_v * d
-    speed(~facing) = params.v_max;                          % want progress toward goal
-    speed = min(max(speed, 0), params.v_max);
+    if isfield(params, 'goals') && ~isempty(params.goals)
+        dp = params.goals - X(:, 1:2);
+        d  = sqrt(sum(dp.^2, 2));
+        heading_goal = atan2(dp(:, 2), dp(:, 1));
+        speed = min(params.k_v * d, params.v_max);
+        speed(d < params.goal_tolerance) = 0;
+    else
+        e_theta = U_nom(:, 2) / max(params.k_omega, 1e-9);
+        heading_goal = X(:, 3) + e_theta;
+        c = cos(e_theta);
+        speed = zeros(size(e_theta));
+        facing = c > 1e-3;
+        speed(facing) = U_nom(facing, 1) ./ c(facing);
+        speed(~facing) = params.v_max;
+        speed = min(max(speed, 0), params.v_max);
+    end
 
     % Fully stopped nominal (at goal): preferred velocity zero
     stopped = (abs(U_nom(:, 1)) < 1e-9) & (abs(U_nom(:, 2)) < 1e-9);
     speed(stopped) = 0;
 
     V_pref = [speed .* cos(heading_goal), speed .* sin(heading_goal)];
+end
 
-    % Right-hand passing bias (perpendicular to preferred direction).
-    % Scaled by speed so it vanishes near the goal and does not cause orbiting.
+function v = add_right_bias(v, params)
+% Right-hand passing bias (perpendicular to v) to break symmetric ORCA
+% deadlocks. Scaled by speed so it vanishes near the goal.
+
     if isfield(params, 'orca') && isfield(params.orca, 'right_bias')
         bias = params.orca.right_bias;
     else
         bias = 0.1;  % [m/s] at full preferred speed
     end
-    for i = 1:size(V_pref, 1)
-        if speed(i) < 0.15 * params.v_max, continue; end
-        right = [V_pref(i, 2), -V_pref(i, 1)];
-        rn = norm(right);
-        if rn < 1e-12, continue; end
-        bias_i = bias * (speed(i) / params.v_max);
-        V_pref(i, :) = V_pref(i, :) + (bias_i / rn) * right;
-        s = norm(V_pref(i, :));
-        if s > params.v_max
-            V_pref(i, :) = (params.v_max / s) * V_pref(i, :);
-        end
+    speed = norm(v);
+    if speed < 0.15 * params.v_max, return; end
+    right = [v(2), -v(1)] / speed;
+    v = v + bias * (speed / params.v_max) * right;
+    s = norm(v);
+    if s > params.v_max
+        v = (params.v_max / s) * v;
     end
 end
 
