@@ -15,31 +15,13 @@ classdef CoppeliaViewer < handle
     methods
         function obj = CoppeliaViewer(params)
             obj.params = params;
-            CoppeliaViewer.addClientPath(params.coppelia.client_path);
-
-            % The ZMQ client blocks forever if nothing is listening, so check first.
-            try
-                s = java.net.Socket();
-                s.connect(java.net.InetSocketAddress('localhost', 23000), 1000);
-                s.close();
-            catch
-                error('CoppeliaSim is not running (nothing on port 23000). Start it first.');
-            end
-
-            % The client downloads jeromq.jar into the current folder; keep it out of the repo.
-            cache = fullfile(prefdir, 'coppelia_zmq');
-            if ~isfolder(cache), mkdir(cache); end
-            old = cd(cache);
-            obj.client = RemoteAPIClient();
-            cd(old);
-
-            obj.sim   = obj.client.require('sim');
+            [obj.client, obj.sim] = coppelia_connect(params);
             obj.world = obj.sim.handle_world;
         end
 
         function init(obj, scn)
             sim = obj.sim;
-            obj.stopIfRunning();
+            coppelia_stop(obj.sim);
 
             N    = size(scn.X0, 1);
             cols = lines(N);
@@ -82,7 +64,7 @@ classdef CoppeliaViewer < handle
 
         function close(obj)
             try obj.client.setStepping(false); catch, end
-            obj.stopIfRunning();
+            coppelia_stop(obj.sim);
             for d = obj.trails(:)'
                 try obj.sim.removeDrawingObject(d); catch, end
             end
@@ -104,35 +86,6 @@ classdef CoppeliaViewer < handle
             obj.created(end + 1) = hdl;
             obj.sim.setObjectPosition(hdl, pos, obj.world);
             obj.sim.setObjectColor(hdl, 0, obj.sim.colorcomponent_ambient_diffuse, rgb);
-        end
-
-        function stopIfRunning(obj)
-            sim = obj.sim;
-            if sim.getSimulationState() ~= sim.simulation_stopped
-                sim.stopSimulation();
-                t0 = tic;
-                while sim.getSimulationState() ~= sim.simulation_stopped && toc(t0) < 5
-                    pause(0.05);
-                end
-            end
-        end
-    end
-
-    methods (Static, Access = private)
-        function addClientPath(client_path)
-            if exist('RemoteAPIClient') > 0, return; end %#ok<EXIST>
-            sub = fullfile('programming', 'zmqRemoteApi', 'clients', 'matlab');
-            cands = [string(client_path), ...
-                     fullfile(getenv('COPPELIASIM_ROOT_DIR'), sub), ...
-                     fullfile("C:\Program Files\CoppeliaRobotics\CoppeliaSimEdu", sub), ...
-                     fullfile("C:\Program Files\CoppeliaRobotics\CoppeliaSim", sub)];
-            for c = cands
-                if strlength(c) > 0 && isfolder(c)
-                    addpath(c);
-                    return;
-                end
-            end
-            error('CoppeliaSim MATLAB client not found; set params.coppelia.client_path in config.m.');
         end
     end
 end
