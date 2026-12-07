@@ -29,7 +29,8 @@ function v_new = orca_lp_2d(v_pref, normals, offsets, v_max)
 
     [fail, v_new] = linear_program2(points, dirs, v_max, v_pref, false);
     if fail >= 0
-        v_new = linear_program3(points, dirs, v_max, fail);
+        % Continue from LP2's partial result (satisfies lines 1..fail-1)
+        v_new = linear_program3(points, dirs, v_max, fail, v_new);
     end
 end
 
@@ -46,8 +47,10 @@ function [fail, result] = linear_program2(points, dirs, v_max, opt_vel, directio
             continue;
         end
 
+        temp_result = result;
         [ok, result] = linear_program1(points, dirs, i, v_max, opt_vel, direction_opt);
         if ~ok
+            result = temp_result;  % keep the last feasible result (RVO2)
             fail = i;
             return;
         end
@@ -132,10 +135,10 @@ function [ok, result] = linear_program1(points, dirs, line_no, v_max, opt_vel, d
     ok = true;
 end
 
-function result = linear_program3(points, dirs, v_max, fail_index)
+function result = linear_program3(points, dirs, v_max, fail_index, result)
 % Minimize penetration depth beginning at the first failing line.
+% result: LP2's partial solution, which satisfies lines 1..fail_index-1.
 
-    result = [0, 0];
     distance = 0;
     L = size(points, 1);
 
@@ -156,10 +159,11 @@ function result = linear_program3(points, dirs, v_max, fail_index)
                 if dirs(i, :) * dirs(j, :).' > 0
                     continue;  % same direction
                 end
-                % Opposite directions: average the points
+                % Opposite directions: average the points; direction is
+                % normalize(dir_j - dir_i) = dir_j, as in RVO2
                 count = count + 1;
                 proj_points(count, :) = 0.5 * (points(i, :) + points(j, :));
-                proj_dirs(count, :)   = [-dirs(j, 2), dirs(j, 1)];
+                proj_dirs(count, :)   = normalize_row(dirs(j, :) - dirs(i, :));
                 continue;
             end
 

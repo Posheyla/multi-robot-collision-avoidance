@@ -4,7 +4,7 @@ setup_paths();
 params = config();
 rng(params.seed);
 
-method   = "CBF";         % "CBF", "ORCA", "Nominal"
+method   = "ORCA";         % "CBF", "ORCA", "Nominal"
 scenario = "narrow_passage";  % "crossing", "exchange", "narrow_passage"
 N        = 4;                 % number of robots (exchange only)
 viz      = "matlab";        % "none", "matlab", "coppelia"
