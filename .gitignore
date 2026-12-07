@@ -1,5 +1,14 @@
-results/
+# Generated experimental results
+/results/*
+
+# Keep consolidated final results
+!/results/final/
+!/results/final/**
+
+# MATLAB generated files
 *.asv
-*.autosave
-slprj/
-*.slxc
+*.fig
+*.mex*
+
+# Temporary files
+*.tmp

@@ -1,0 +1,5 @@
+file,scenario,method,parameter,unfinished,stalled,moving_no_progress,progressing_or_other
+exchange_ORCA_0.5.mat,exchange,ORCA,0.5,4,4,0,0
+exchange_ORCA_1.mat,exchange,ORCA,1,4,4,0,0
+exchange_ORCA_5.mat,exchange,ORCA,5,4,4,0,0
+narrow_passage_CBF_10.mat,narrow_passage,CBF,10,2,2,0,0

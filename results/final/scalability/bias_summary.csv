@@ -1,0 +1,9 @@
+experiment,scenario,method,N,bias_on,status,error_message,completion_pct,completed,safe,elapsed_s,min_distance_m,obstacle_clearance_m,mean_compute_ms,p95_compute_ms,max_compute_ms,deadline_miss_pct,unfinished,stalled,moving_no_progress,progressing_or_other,initial_radius_m,mean_initial_goal_distance_m
+bias,exchange,ORCA,4,1,ok,,100,1,1,9.25,0.491273722971931,Inf,0.154607567567568,0.265,1.0826,0,0,0,0,0,2,4
+bias,exchange,ORCA,4,0,ok,,0,0,1,60,0.400000004275001,Inf,0.188571833333333,0.4003,0.8321,0,4,4,0,0,2,4
+bias,exchange,CBF,4,1,ok,,100,1,1,9.85,1.00914717021981,Inf,6.61179949238579,11.8106,18.9003,0,0,0,0,0,2,4
+bias,exchange,CBF,4,0,ok,,0,0,1,60,0.570710669479206,Inf,3.70903258333333,7.0524,19.0482,0,4,4,0,0,2,4
+bias,narrow_passage,ORCA,4,1,ok,,100,1,0,21.15,0.399875828272982,0.12140995399747,0.719124349881797,1.2976,6.3128,0,0,0,0,0,2.57099202643649,5
+bias,narrow_passage,ORCA,4,0,ok,,100,1,0,19.1,0.392764731692168,0.169187059611101,0.605117277486911,0.8392,2.4313,0,0,0,0,0,2.57099202643649,5
+bias,narrow_passage,CBF,4,1,ok,,100,1,1,25,0.491559296831376,0.155299314665283,5.5107984,8.9926,18.7777,0,0,0,0,0,2.57099202643649,5
+bias,narrow_passage,CBF,4,0,ok,,0,0,1,60,0.500166874929593,0.407178680509529,4.55920291666667,8.0123,16.7863,0,4,4,0,0,2.57099202643649,5
