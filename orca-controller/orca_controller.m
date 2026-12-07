@@ -1,4 +1,4 @@
-function U = orca_controller(X, U_nom, U_prev, params)
+function [U, diagnostics] = orca_controller( X, U_nom, U_prev, params)
 % ORCA_CONTROLLER  Reciprocal collision avoidance for unicycle robots.
 %
 %   U = orca_controller(X, U_nom, U_prev, params)
@@ -26,6 +26,16 @@ function U = orca_controller(X, U_nom, U_prev, params)
     V_pref = preferred_velocity(X, U_nom, params);
     V_cur  = unicycle_to_velocity(X, U_prev);
     V_new  = zeros(N, 2);
+    %% Optional diagnostic storage
+
+    collectDiagnostics = nargout > 1;
+    
+    if collectDiagnostics
+    
+        allNormals = cell(N,1);
+        allOffsets = cell(N,1);
+    
+    end
 
     if ~isfield(params, 'obstacles') || isempty(params.obstacles)
         obstacles = zeros(0, 3);
@@ -41,7 +51,12 @@ function U = orca_controller(X, U_nom, U_prev, params)
         neighbors = neighbor_list(i, X, V_cur, params);
         [normals, offsets] = orca_lines(X(i, 1:2), V_cur(i, :), ...
                                         neighbors, obstacles, params);
+        if collectDiagnostics
 
+            allNormals{i} = normals;
+            allOffsets{i} = offsets;
+        
+        end
         % Symmetry-breaking bias only when the goal-directed velocity
         % conflicts with a neighbor robot (agent lines come first).
         v_pref_i = V_pref(i, :);
@@ -65,6 +80,86 @@ function U = orca_controller(X, U_nom, U_prev, params)
             U(i, :) = saturate_controls(U(i, :), params);
         end
     end
+
+
+    %% Kinematic feasibility diagnostics
+    
+    if collectDiagnostics
+    
+        % Executable instantaneous Cartesian velocity
+        V_exec = unicycle_to_velocity(X, U);
+    
+        diagnostics.V_desired = V_new;
+        diagnostics.V_executable = V_exec;
+    
+        % Difference introduced by nonholonomic mapping
+        diagnostics.mapping_error = ...
+            vecnorm(V_new - V_exec, 2, 2);
+    
+        diagnostics.min_residual_desired = nan(N,1);
+        diagnostics.min_residual_executable = nan(N,1);
+    
+        diagnostics.constraints_checked = zeros(N,1);
+    
+        diagnostics.desired_violations = zeros(N,1);
+        diagnostics.executable_violations = zeros(N,1);
+    
+        diagnostics.mapping_induced_violations = zeros(N,1);
+    
+        diagnostics.mapping_induced_infeasible = false(N,1);
+    
+        tol = 1e-7;
+    
+        for i = 1:N
+    
+            normals = allNormals{i};
+            offsets = allOffsets{i};
+    
+            if isempty(normals)
+                continue;
+            end
+    
+            % ORCA half-plane residuals:
+            % n' * velocity - offset >= 0
+    
+            residualDesired = ...
+                normals * V_new(i,:)' - offsets;
+    
+            residualExecutable = ...
+                normals * V_exec(i,:)' - offsets;
+    
+            diagnostics.constraints_checked(i) = ...
+                numel(offsets);
+    
+            diagnostics.min_residual_desired(i) = ...
+                min(residualDesired);
+    
+            diagnostics.min_residual_executable(i) = ...
+                min(residualExecutable);
+    
+            diagnostics.desired_violations(i) = ...
+                sum(residualDesired < -tol);
+    
+            diagnostics.executable_violations(i) = ...
+                sum(residualExecutable < -tol);
+    
+            diagnostics.mapping_induced_violations(i) = ...
+                sum(residualDesired >= -tol & ...
+                    residualExecutable < -tol);
+    
+            diagnostics.mapping_induced_infeasible(i) = ...
+                all(residualDesired >= -tol) && ...
+                any(residualExecutable < -tol);
+    
+        end
+    
+        diagnostics.wheel_speeds = ...
+            body_to_wheel(U, params);
+    
+        diagnostics.at_rest = at_rest;
+    
+    end
+
 end
 
 function V_pref = preferred_velocity(X, U_nom, params)
@@ -134,6 +229,6 @@ function neighbors = neighbor_list(i, X, V_cur, params)
         count = count + 1;
         neighbors(count).p = p_j;
         neighbors(count).v = V_cur(j, :);
-        neighbors(count).radius = params.d_safe + 0.01;  % small buffer above d_safe
+        neighbors(count).radius = params.d_safe + params.orca.robot_buffer;
     end
 end

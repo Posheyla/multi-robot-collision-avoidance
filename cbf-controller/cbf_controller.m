@@ -1,12 +1,15 @@
 
-function U = cbf_controller(X, U_nom, U_prev, params)
+
+function [U, diagnostics] = cbf_controller( ...
+    X, U_nom, U_prev, params)
 % CBF_CONTROLLER
 % Decentralized reciprocal CBF-QP for differential-drive robots.
 %
-% X      : N x 3 [x, y, theta]
-% U_nom  : N x 2 [v, omega]
-% U_prev : N x 2 previous control (unused)
-% U      : N x 2 filtered control
+% X           : N x 3 [x, y, theta]
+% U_nom       : N x 2 [v, omega]
+% U_prev      : N x 2 previous control (unused)
+% U           : N x 2 filtered control
+% diagnostics : Optional feasibility diagnostics
 
 %% 1. Parameters
 
@@ -16,13 +19,39 @@ gamma = params.cbf.gamma;
 ell = params.cbf.lookahead;
 
 rRobot = params.robot_radius;
-margin = params.safety_margin;
 
-Drr = params.d_safe + 2*ell;
+% Common physical safety requirements
+dSafe = params.d_safe;
+obstacleMargin = params.obstacle_safety_margin;
+
+% Effective robot-robot safety distance
+Drr = dSafe + 2*ell;
 
 tol = params.cbf.feas_tol;
 
 U = zeros(N, 2);
+
+%% 1.1 Optional diagnostic storage
+
+collectDiagnostics = nargout > 1;
+
+if collectDiagnostics
+
+    diagnostics.min_residual = nan(N,1);
+
+    diagnostics.constraints_checked = zeros(N,1);
+
+    diagnostics.constraint_violations = zeros(N,1);
+
+    diagnostics.active_constraints = zeros(N,1);
+
+    diagnostics.fallback = false(N,1);
+
+    diagnostics.exitflag = nan(N,1);
+
+    diagnostics.control_correction = zeros(N,2);
+
+end
 
 %% 2. Look-ahead points and Jacobians
 
@@ -70,6 +99,7 @@ for i = 1:N
     uiNom = U_nom(i, :)';
 
     %% 6.0 Symmetry breaking (right-hand rule)
+
     % In a head-on encounter delta is parallel to the heading, so omega has
     % no effect on any constraint (delta'*Ji(:,2) = 0) and the QP only
     % brakes: symmetric scenarios end in deadlock. Bias the nominal turn
@@ -78,7 +108,10 @@ for i = 1:N
 
     if params.cbf.bias_omega > 0
 
-        heading = [cos(X(i, 3)); sin(X(i, 3))];
+        heading = [
+            cos(X(i, 3));
+            sin(X(i, 3))
+        ];
 
         for j = 1:N
 
@@ -89,18 +122,23 @@ for i = 1:N
             rel = X(j, 1:2)' - X(i, 1:2)';
             dist = norm(rel);
 
-            ahead = heading'*rel/dist;   % cosine of the bearing to j
+            ahead = heading'*rel/dist;
 
-            closeness = (params.cbf.bias_range - dist) / ...
-                        (params.cbf.bias_range - params.d_safe);
+            closeness = ...
+                (params.cbf.bias_range - dist) / ...
+                (params.cbf.bias_range - params.d_safe);
 
-            weight = max(ahead, 0) * min(max(closeness, 0), 1);
+            weight = max(ahead, 0) * ...
+                min(max(closeness, 0), 1);
 
-            uiNom(2) = uiNom(2) - params.cbf.bias_omega*weight;
+            uiNom(2) = uiNom(2) ...
+                - params.cbf.bias_omega*weight;
 
         end
 
-        uiNom(2) = min(max(uiNom(2), -params.omega_max), params.omega_max);
+        uiNom(2) = min( ...
+            max(uiNom(2), -params.omega_max), ...
+            params.omega_max);
 
     end
 
@@ -144,7 +182,7 @@ for i = 1:N
         ck = obstacles(k, 1:2)';
         rk = obstacles(k, 3);
 
-        Dro = rRobot + rk + margin + ell;
+        Dro = rRobot + rk + obstacleMargin + ell;
 
         delta = qi - ck;
 
@@ -159,7 +197,7 @@ for i = 1:N
 
     end
 
-        %% 6.3 Solve local quadratic program
+    %% 6.3 Solve local quadratic program
 
     if isempty(A)
 
@@ -176,6 +214,10 @@ for i = 1:N
             [], [], ...
             lb, ub, ...
             [], options);
+
+        if collectDiagnostics
+            diagnostics.exitflag(i) = exitflag;
+        end
 
         %% 6.4 Validate solution
 
@@ -206,6 +248,10 @@ for i = 1:N
 
                 ui = uStop;
 
+                if collectDiagnostics
+                    diagnostics.fallback(i) = true;
+                end
+
                 warning('CBF:Fallback', ...
                     'Robot %d: feasible stop applied.', i);
 
@@ -213,6 +259,7 @@ for i = 1:N
 
                 fprintf('Robot: %d\n', i);
                 fprintf('Exitflag: %d\n', exitflag);
+
                 disp(output.message);
 
                 error('CBF:Infeasible', ...
@@ -228,6 +275,50 @@ for i = 1:N
 
     U(i,:) = ui';
 
-end
+    %% 6.7 CBF feasibility diagnostics
+
+    if collectDiagnostics
+
+        diagnostics.constraints_checked(i) = ...
+            size(A,1);
+
+        if ~isempty(A)
+
+            % CBF inequalities: A*u <= b
+
+            residual = b - A*ui;
+
+            diagnostics.min_residual(i) = ...
+                min(residual);
+
+            diagnostics.constraint_violations(i) = ...
+                sum(residual < -tol);
+
+            diagnostics.active_constraints(i) = ...
+                sum(abs(residual) <= 1e-6);
+
+        end
+
+        % Correction relative to the nominal input
+        % including the symmetry-breaking adjustment
+
+        diagnostics.control_correction(i,:) = ...
+            (ui - uiNom)';
+
+    end
+
+end  % End decentralized optimization loop
+
+%% 7. Final wheel velocity diagnostics
+
+% Compute wheel velocities only after all robot
+% control commands have been stored in U.
+
+if collectDiagnostics
+
+    diagnostics.wheel_speeds = ...
+        body_to_wheel(U, params);
 
 end
+
+end  % End cbf_controller

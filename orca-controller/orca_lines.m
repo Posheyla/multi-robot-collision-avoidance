@@ -32,20 +32,34 @@ function [normals, offsets] = orca_lines(p_i, v_i, neighbors, obstacles, params)
         lines_o(end+1, 1) = o; %#ok<AGROW>
     end
 
+    
     % Static obstacles: full responsibility on the robot.
-    % Inflate by robot radius only; scenario discs already model the wall.
+    % Use the obstacle safety margin defined in config.m.
+
     if ~isempty(obstacles)
+
         for m = 1:size(obstacles, 1)
-            r_comb = params.robot_radius + obstacles(m, 3) + 0.02;
-            [n, o] = pair_line(p_i, v_i, obstacles(m, 1:2), [0 0], ...
-                               r_comb, tau, dt, 1.0);
-            lines_n(end+1, :) = n; %#ok<AGROW>
-            lines_o(end+1, 1) = o; %#ok<AGROW>
+
+            r_comb = params.robot_radius ...
+                   + obstacles(m, 3) ...
+                   + params.orca.obstacle_margin;
+
+            [n, o] = pair_line( ...
+                p_i, ...
+                v_i, ...
+                obstacles(m, 1:2), ...
+                [0 0], ...
+                r_comb, ...
+                tau, ...
+                dt, ...
+                1.0);
+
+            lines_n(end+1, :) = n;
+            lines_o(end+1, 1) = o;
+
         end
+
     end
-
-
-
     normals = lines_n;
     offsets = lines_o;
 end
