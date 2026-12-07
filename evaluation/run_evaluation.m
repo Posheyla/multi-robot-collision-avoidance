@@ -7,9 +7,7 @@ function results = run_evaluation(params)
 %   Runs Nominal / ORCA / CBF on crossing, exchange (N=4), and
 %   narrow_passage with viz="none". Prints a summary table, saves
 %   results/comparison.mat, and opens comparison plots.
-%
-%   Note: CBF is still a passthrough until that module is implemented,
-%   so its metrics will match Nominal.
+
 
     if nargin < 1 || isempty(params)
         params = config();
