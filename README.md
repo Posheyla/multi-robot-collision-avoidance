@@ -19,6 +19,35 @@ The framework supports both ideal kinematic simulation in MATLAB and physics-in-
 
 Both avoidance controllers include configurable symmetry-breaking biases to help resolve symmetric encounters. Neither collision avoidance nor the use of a bias alone guarantees task completion in every configuration.
 
+## Simulation Demonstrations
+
+The following simulations illustrate decentralized
+multi-robot collision avoidance using ORCA and
+Control Barrier Function (CBF)-based controllers
+in CoppeliaSim.
+
+### Multi-Robot Exchange
+
+Robots navigate toward antipodal goals while
+avoiding collisions with neighboring robots.
+
+| ORCA | CBF |
+| :---: | :---: |
+| <img src="media/exchange_orca.gif" width="400"> | <img src="media/exchange_cbf.gif" width="400"> |
+
+### Narrow Passage
+
+Robots navigate through a constrained environment
+while avoiding neighboring robots and static obstacles.
+
+| ORCA | CBF |
+| :---: | :---: |
+| <img src="media/narrow_passage_orca.gif" width="400"> | <img src="media/narrow_passage_cbf.gif" width="400"> |
+
+These demonstrations illustrate the navigation behavior
+of both controllers under different environmental
+constraints and multi-robot interactions.
+
 ## Robot model
 
 Each robot is represented by the state `X = [x, y, theta]` and control input `U = [v, omega]`:
